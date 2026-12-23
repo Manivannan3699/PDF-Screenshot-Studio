@@ -71,6 +71,25 @@ select:focus-visible,input:focus-visible,button:focus-visible{outline:2px solid 
 .tools button{width:44px;height:44px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.1);color:#fff;font-size:18px;cursor:pointer}
 .tools button:hover{background:rgba(255,255,255,.2)}
 .zl{color:#fff;font-size:13px;min-width:52px;text-align:center;font-variant-numeric:tabular-nums}
+/* tabs + Office images */
+[hidden]{display:none!important}
+.tabs{display:flex;gap:6px;margin-bottom:18px}
+.tabs a{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--border2);background:var(--card);color:var(--text);font-size:14px;font-weight:600;text-decoration:none}
+.tabs a:hover{background:var(--soft)}
+.tabs a[aria-current=page]{background:var(--primary);border-color:var(--primary);color:#fff}
+.tabs a:focus-visible,.chk input:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.chk{display:inline-flex;align-items:center;gap:8px;min-height:40px;font-size:13px;cursor:pointer}
+.chk input,.pic input[type=checkbox]{width:18px;height:18px;min-width:0;padding:0;margin:0;accent-color:var(--primary);flex:none}
+.warn{margin:14px 0 0;padding:10px 12px;border-radius:9px;background:var(--primary-soft);font-size:13px}
+#x-status{margin-top:10px;font-size:13px;color:var(--muted);min-height:20px}#x-status.ok{color:var(--ok)}#x-status.err{color:var(--err)}
+#x-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;margin-top:20px}
+.pic{display:flex;flex-direction:column}.pic.off{opacity:.5}
+.pic .th{height:220px;padding:10px;display:flex;align-items:center;justify-content:center;background:var(--soft);border-bottom:1px solid var(--border);color:var(--muted);font-size:13px}
+.pic .th img{max-width:100%;max-height:100%;cursor:zoom-in}
+.pic .bd{padding:12px;display:grid;gap:8px;align-content:start}
+.pic .bd label.chk{min-height:24px;font-weight:600}.pic .bd strong{font-size:18px;line-height:1.2}
+.pic .nm{display:flex;align-items:center;gap:6px}.pic .nm input{min-width:0;width:100%}
+.pic .btn{justify-content:center}
 @media(max-width:900px){.grid{grid-template-columns:1fr}aside{position:static}.tag{display:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -90,7 +109,11 @@ select:focus-visible,input:focus-visible,button:focus-visible{outline:2px solid 
 </div>
 
 <div class="wrap">
-<div class="grid">
+<nav class="tabs" aria-label="Tools">
+  <a href="#pdf"><svg class="ic"><use href="#i-file"/></svg>PDF pages</a>
+  <a href="#office"><svg class="ic"><use href="#i-img"/></svg>PPT, Word, Excel images</a>
+</nav>
+<div class="grid" id="v-pdf">
   <aside class="card">
     <h3>PDF information</h3>
     <div id="info"><div class="info-empty">No PDF loaded yet.</div></div>
@@ -136,6 +159,41 @@ select:focus-visible,input:focus-visible,button:focus-visible{outline:2px solid 
     <div id="pages"><div class="empty">Rendered pages will appear here.</div></div>
   </main>
 </div>
+
+<div class="grid" id="v-office" hidden>
+  <aside class="card">
+    <h3>File information</h3>
+    <div id="x-info"><div class="info-empty">No file loaded yet.</div></div>
+    <ul class="tips">
+      <li>Takes the original pictures out of the file, at full size.</li>
+      <li>Tables, text boxes and shapes are not pictures. Save the file as PDF and use the <a href="#pdf" style="color:var(--primary)">PDF pages</a> tab for those.</li>
+      <li>Click any picture to zoom in.</li>
+    </ul>
+  </aside>
+  <main>
+    <div class="card">
+      <div class="drop" id="x-drop" tabindex="0" role="button" aria-label="Upload a PowerPoint, Word or Excel file">
+        <svg class="ic"><use href="#i-up"/></svg>
+        <b>Drop a PowerPoint, Word or Excel file here</b>
+        <span>or click to browse (.pptx, .docx, .xlsx)</span>
+        <input type="file" id="x-file" hidden accept=".pptx,.pptm,.potx,.ppsx,.docx,.docm,.xlsx,.xlsm">
+      </div>
+      <div class="controls">
+        <label class="field grow">Name for all images
+          <input id="x-base" autocomplete="off" spellcheck="false" disabled></label>
+        <button class="btn" id="x-apply" disabled>Apply names</button>
+        <button class="btn pri" id="x-zip" disabled><svg class="ic"><use href="#i-dl"/></svg><span id="x-zipt">Download ZIP</span></button>
+      </div>
+      <div class="controls" id="x-opts" hidden style="gap:20px;margin-top:8px">
+        <label class="chk"><input type="checkbox" id="x-all" checked>Select all</label>
+        <label class="chk"><input type="checkbox" id="x-tiny">Leave out small images (under 200 px)</label>
+      </div>
+      <p class="warn" id="x-warn" hidden></p>
+      <div id="x-status" aria-live="polite"></div>
+    </div>
+    <div id="x-list"><div class="empty">Pictures from the file will appear here.</div></div>
+  </main>
+</div>
 </div>
 
 <div id="modal" role="dialog" aria-modal="true" aria-label="Page preview">
@@ -154,6 +212,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/p
 
 const $=id=>document.getElementById(id);
 const fileInput=$('fileInput'),info=$('info'),dpi=$('dpi'),fmt=$('fmt'),range=$('range'),bar=$('bar'),statusEl=$('status'),pages=$('pages'),modal=$('modal'),preview=$('preview'),drop=$('drop');
+const OFFICE=/\.(pptx|pptm|potx|ppsx|docx|docm|xlsx|xlsm|ppt|doc|xls)$/i;let officeOpen=null;
 let pdfDoc=null,fileName='',renders=[],zoom=1,fileInfo=null;
 
 function setStatus(msg,cls){statusEl.textContent=msg;statusEl.className=cls||'';}
@@ -170,6 +229,7 @@ function showInfo(){
 
 async function loadFile(f){
   if(!f)return;
+  if(OFFICE.test(f.name)){location.hash='#office';officeOpen(f);return;}
   if(!/\.pdf$/i.test(f.name)&&f.type!=='application/pdf'){setStatus('Please choose a PDF file.','err');return;}
   fileName=f.name.replace(/\.pdf$/i,'');
   setStatus('Opening '+f.name+'…');
@@ -286,6 +346,263 @@ async function downloadZip(){
 }
 $('renderBtn').onclick=renderPages;
 $('zipBtn').onclick=downloadZip;
+
+// tabs: #pdf and #office
+function route(){
+  const o=location.hash==='#office';
+  $('v-office').hidden=!o;$('v-pdf').hidden=o;
+  document.querySelectorAll('.tabs a').forEach(a=>{if((a.hash==='#office')===o)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+}
+addEventListener('hashchange',route);route();
+</script>
+
+<script>
+// ===== PPT, Word, Excel images: takes the original pictures out of the file, all in the browser =====
+(function(){
+const $ = id => document.getElementById('x-' + id);
+const dec = new TextDecoder();
+let items = [], deck = '', run = 0, fi = null;
+
+function save(filename, blob){
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  say('Saved ' + filename, 'ok');
+}
+function say(t, c){ $('status').textContent = t; $('status').className = c || ''; }
+
+// ---------- read ZIP ----------
+function readDir(buf){
+  const v = new DataView(buf), u = new Uint8Array(buf); let e = buf.byteLength - 22;
+  const stop = Math.max(0, e - 65535);
+  while (e >= stop && v.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < stop || e < 0) throw Error('zip');
+  const n = v.getUint16(e + 10, true); let o = v.getUint32(e + 16, true); const m = new Map();
+  for (let i = 0; i < n; i++) {
+    if (v.getUint32(o, true) !== 0x02014b50) throw Error('zip');
+    const nl = v.getUint16(o + 28, true), xl = v.getUint16(o + 30, true), cl = v.getUint16(o + 32, true);
+    m.set(dec.decode(u.subarray(o + 46, o + 46 + nl)), {how: v.getUint16(o + 10, true), size: v.getUint32(o + 20, true), at: v.getUint32(o + 42, true)});
+    o += 46 + nl + xl + cl;
+  }
+  return {
+    names: [...m.keys()],
+    async get(name){
+      const f = m.get(name); if (!f) return null;
+      const s = f.at + 30 + v.getUint16(f.at + 26, true) + v.getUint16(f.at + 28, true), raw = u.slice(s, s + f.size);
+      if (f.how === 0) return raw;
+      if (f.how !== 8) throw Error('zip');
+      return new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    }
+  };
+}
+// ---------- write ZIP (no compression: pictures are already compressed) ----------
+const T = Array.from({length: 256}, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+function crc(b){ let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = T[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function makeZip(files){
+  const parts = [], dir = []; let off = 0;
+  const now = new Date(), tm = now.getHours() << 11 | now.getMinutes() << 5 | now.getSeconds() >> 1, dt = (now.getFullYear() - 1980) << 9 | (now.getMonth() + 1) << 5 | now.getDate();
+  for (const f of files) {
+    const n = new TextEncoder().encode(f.name), c = crc(f.data), s = f.data.length;
+    const mid = new DataView(new ArrayBuffer(26));
+    [[0, 20], [2, 0x800], [4, 0], [6, tm], [8, dt]].forEach(([p, x]) => mid.setUint16(p, x, true));
+    mid.setUint32(10, c, true); mid.setUint32(14, s, true); mid.setUint32(18, s, true); mid.setUint16(22, n.length, true);
+    parts.push(new Uint8Array([80, 75, 3, 4]), mid.buffer, n, f.data);
+    const tail = new DataView(new ArrayBuffer(14)); tail.setUint32(10, off, true);
+    dir.push(new Uint8Array([80, 75, 1, 2, 20, 0]), mid.buffer, tail.buffer, n);
+    off += 30 + n.length + s;
+  }
+  const d = new Blob(dir), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, d.size, true); e.setUint32(16, off, true);
+  return new Blob([...parts, d, e.buffer], {type: 'application/zip'});
+}
+
+// ---------- Office structure ----------
+const TYPES = {png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', gif:'image/gif', webp:'image/webp', bmp:'image/bmp', svg:'image/svg+xml', tif:'image/tiff', tiff:'image/tiff', emf:'image/emf', wmf:'image/wmf'};
+const ext = n => n.split('.').pop().toLowerCase();
+const all = (x, t) => x ? [...x.getElementsByTagNameNS('*', t)] : [];
+const rAttr = (e, n) => { for (const a of e.attributes) if (a.localName === n && a.prefix) return a.value; return null; };
+function join(part, target){
+  if (target[0] === '/') return target.slice(1);
+  const p = part.split('/').slice(0, -1);
+  target.split('/').forEach(s => s === '..' ? p.pop() : s !== '.' && p.push(s));
+  return p.join('/');
+}
+async function parse(buf){
+  const z = readDir(buf);
+  const xml = async n => { const b = await z.get(n); return b ? new DOMParser().parseFromString(dec.decode(b), 'application/xml') : null; };
+  const rels = async part => {
+    const i = part.lastIndexOf('/'), x = await xml(part.slice(0, i) + '/_rels' + part.slice(i) + '.rels'), m = {};
+    all(x, 'Relationship').forEach(r => { if (r.getAttribute('TargetMode') !== 'External') m[r.getAttribute('Id')] = join(part, r.getAttribute('Target')); });
+    return m;
+  };
+  const uses = new Map(), drawn = [];
+  // where each picture is used, in reading order, with any crop
+  async function scan(part, label, no){
+    const x = await xml(part), R = await rels(part), add = (file, crop) => {
+      if (!file || !/\/media\//.test(file)) return;
+      if (!uses.has(file)) uses.set(file, []);
+      uses.get(file).push({label, no, crop});
+    };
+    for (const b of [...all(x, 'blip'), ...all(x, 'svgBlip')]) {
+      const s = b.localName === 'blip' && all(b.parentNode, 'srcRect')[0];
+      const c = s ? ['l', 't', 'r', 'b'].map(k => Math.max(0, +(s.getAttribute(k) || 0) / 100000)) : null;
+      add(R[rAttr(b, 'embed')], c && c.some(v => v > .002) ? c : null);
+    }
+    all(x, 'imagedata').forEach(i => add(R[rAttr(i, 'id')], null));
+    return {x, R};
+  }
+  let kind = '';
+  if (z.names.includes('ppt/presentation.xml')) {
+    kind = 'ppt';
+    const R = await rels('ppt/presentation.xml'), order = all(await xml('ppt/presentation.xml'), 'sldId').map(s => R[rAttr(s, 'id')]).filter(Boolean);
+    for (let i = 0; i < order.length; i++) {
+      const {x} = await scan(order[i], 'Slide ' + (i + 1), i + 1);
+      const text = all(x, 'sp').some(s => all(s, 't').some(t => t.textContent.trim()));
+      if (text || all(x, 'graphicFrame').length) drawn.push(i + 1);
+    }
+    for (const n of z.names.filter(n => /^ppt\/(slideLayouts|slideMasters)\/[^/]+\.xml$/.test(n))) await scan(n, 'Slide template', 9998);
+  } else if (z.names.includes('word/document.xml')) {
+    kind = 'doc';
+    await scan('word/document.xml', 'Document', 1);
+    for (const n of z.names.filter(n => /^word\/(header|footer)\d*\.xml$/.test(n))) await scan(n, /header/.test(n) ? 'Header' : 'Footer', 9998);
+  } else if (z.names.includes('xl/workbook.xml')) {
+    kind = 'xls';
+    const R = await rels('xl/workbook.xml'); let i = 0;
+    for (const s of all(await xml('xl/workbook.xml'), 'sheet')) {
+      i++; const part = R[rAttr(s, 'id')]; if (!part) continue;
+      for (const d of Object.values(await rels(part))) if (/drawings\/drawing[^/]*\.xml$/.test(d)) await scan(d, 'Sheet ' + s.getAttribute('name'), i);
+    }
+  } else throw Error('kind');
+  const media = z.names.filter(n => /\/media\//.test(n) && TYPES[ext(n)]);
+  const seen = [...uses.keys()], list = [];
+  for (const n of media) {
+    const u = uses.get(n) || [], data = await z.get(n);
+    list.push({file: n, ext: ext(n) === 'jpeg' ? 'jpg' : ext(n), data, uses: u, no: u.length ? Math.min(...u.map(a => a.no)) : 9999, pos: seen.indexOf(n), crop: (u.find(a => a.crop) || {}).crop || null, useCrop: false, on: true});
+  }
+  list.sort((a, b) => a.no - b.no || a.pos - b.pos);
+  return {kind, list, drawn};
+}
+
+// ---------- names ----------
+const clean = s => s.normalize('NFC').replace(/[^\p{L}\p{M}\p{N}._ -]+/gu, '_').replace(/^[ ._]+|[ .]+$/g, '').slice(0, 120);
+function autoNames(base){
+  const count = {}, k = {};
+  items.forEach(i => count[i.no] = (count[i.no] || 0) + 1);
+  items.forEach((i, n) => {
+    if (kind === 'ppt' && i.no < 9998) { k[i.no] = (k[i.no] || 0) + 1; i.name = base + '_slide' + i.no + (count[i.no] > 1 ? '_' + k[i.no] : ''); }
+    else i.name = base + '_' + (n + 1);
+  });
+}
+let kind = '';
+
+// ---------- crop ----------
+const croppable = i => i.crop && i.w && i.ext !== 'svg';
+async function output(i){
+  if (!i.useCrop || !croppable(i)) return {ext: i.ext, blob: new Blob([i.data], {type: TYPES[i.ext]})};
+  const bmp = await createImageBitmap(new Blob([i.data], {type: TYPES[i.ext]})), [l, t, r, b] = i.crop;
+  const c = document.createElement('canvas'), x = Math.round(l * bmp.width), y = Math.round(t * bmp.height);
+  c.width = Math.max(1, Math.round((1 - r) * bmp.width) - x); c.height = Math.max(1, Math.round((1 - b) * bmp.height) - y);
+  c.getContext('2d').drawImage(bmp, -x, -y);
+  return {ext: 'png', blob: await new Promise(ok => c.toBlob(ok, 'image/png'))};
+}
+
+// ---------- screen ----------
+const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
+const kb = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+const small = i => i.w && i.ext !== 'svg' && Math.max(i.w, i.h) < 200;
+const chosen = () => items.filter(i => i.on && !($('tiny').checked && small(i)));
+function count(){
+  const n = chosen().length;
+  $('zipt').textContent = n ? 'Download ZIP (' + n + ')' : 'Download ZIP'; $('zip').disabled = !n; info(n);
+  const on = items.filter(i => i.on).length; $('all').checked = on === items.length; $('all').indeterminate = on > 0 && on < items.length;
+}
+function info(n){
+  const box = $('info'); if (!fi) return; box.textContent = '';
+  const f = el('div', 'filename'); f.innerHTML = '<svg class="ic"><use href="#i-file"/></svg><span></span>'; f.lastChild.textContent = fi.name;
+  const d = el('dl'); [['Images', items.length], ['Selected', n], ['File size', kb(fi.size)]].forEach(([k, v]) => { const r = el('div'); r.append(el('dt', '', k), el('dd', '', v)); d.append(r); });
+  box.append(f, d);
+}
+function draw(){
+  $('list').textContent = items.length ? '' : null;
+  if (!items.length) $('list').append(el('div', 'empty', 'There are no pictures inside this file.'));
+  items.forEach((i, n) => {
+    if ($('tiny').checked && small(i)) return;
+    const li = el('div', 'page pic' + (i.on ? '' : ' off')), th = el('div', 'th'), bd = el('div', 'bd');
+    if (i.w) { const im = el('img'); im.src = i.url; im.alt = i.name; im.onclick = () => { preview.src = i.url; setZoom(1); modal.style.display = 'flex'; document.getElementById('zClose').focus(); }; th.append(im); } else th.append(el('span', '', 'No preview for .' + i.ext));
+    const where = [...new Set(i.uses.map(u => u.label))].join(', ') || 'Not used on any page';
+    const pick = el('label', 'chk'), cb = el('input'); cb.type = 'checkbox'; cb.id = 'x-on' + n; cb.checked = i.on;
+    cb.onchange = () => { i.on = cb.checked; li.className = 'page pic' + (i.on ? '' : ' off'); count(); };
+    pick.append(cb, el('b', '', where));
+    const [l, t, r, b] = i.crop || [0, 0, 0, 0], size = el('strong'), setSize = () => size.textContent = i.ext === 'svg' ? 'Vector, any size' : i.w ? (i.useCrop ? Math.round(i.w * (1 - l - r)) + ' × ' + Math.round(i.h * (1 - t - b)) : i.w + ' × ' + i.h) + ' px' : '.' + i.ext + ' file';
+    setSize();
+    const nm = el('div', 'nm'), inp = el('input'), ex = el('span', '', '.' + i.ext); inp.type = 'text'; inp.id = 'x-name' + n; inp.value = i.name; inp.spellcheck = false; inp.setAttribute('aria-label', 'File name');
+    inp.oninput = () => i.name = clean(inp.value) || 'image_' + (n + 1); inp.onblur = () => inp.value = i.name;
+    nm.append(inp, ex); bd.append(pick, size, el('span', 'small', i.ext.toUpperCase() + ', ' + kb(i.data.length)), nm);
+    if (croppable(i)) {
+      const lc = el('label', 'chk'), c2 = el('input'); c2.type = 'checkbox'; c2.id = 'x-crop' + n; c2.checked = i.useCrop;
+      c2.onchange = () => { i.useCrop = c2.checked; ex.textContent = i.useCrop ? '.png' : '.' + i.ext; setSize(); };
+      lc.append(c2, document.createTextNode('Crop it like the file does')); bd.append(lc);
+    }
+    if (i.ext !== 'emf' && i.ext !== 'wmf' && i.ext !== 'bmp') {
+      const bt = el('button', 'btn', 'Download'); bt.id = 'x-dl' + n;
+      bt.onclick = async () => { const o = await output(i); save(i.name + '.' + o.ext, o.blob); }; bd.append(bt);
+    } else bd.append(el('span', 'small', 'Comes in the ZIP'));
+    li.append(th, bd); $('list').append(li);
+  });
+  count();
+}
+function measure(i){
+  i.url = URL.createObjectURL(new Blob([i.data], {type: TYPES[i.ext]}));
+  return new Promise(ok => { const im = new Image(); im.onload = () => { i.w = im.naturalWidth || 1; i.h = im.naturalHeight || 1; ok(); }; im.onerror = () => { i.w = 0; ok(); }; im.src = i.url; });
+}
+async function open(f){
+  if (!f) return;
+  if (/\.pdf$/i.test(f.name)) { location.hash = '#pdf'; loadFile(f); return; }
+  const me = ++run; fi = {name: f.name, size: f.size}; say('Reading ' + f.name + '…');
+  try {
+    const buf = await f.arrayBuffer(), h = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
+    if (h[0] === 0xD0 && h[1] === 0xCF) throw Error('old');
+    const r = await parse(buf); await Promise.all(r.list.map(measure));
+    if (me !== run) return;
+    items.forEach(i => URL.revokeObjectURL(i.url));
+    items = r.list; kind = r.kind; deck = clean(f.name.replace(/\.[^.]+$/, '')) || 'images';
+    $('base').value = deck; autoNames(deck);
+    const w = $('warn'); w.hidden = !r.drawn.length;
+    w.textContent = r.drawn.length ? (r.drawn.length > 1 ? 'Slides ' : 'Slide ') + r.drawn.join(', ') + ' also ' + (r.drawn.length > 1 ? 'have' : 'has') + ' text or tables made in PowerPoint. Those are not part of the images here. For the whole slide, save the file as PDF and use the PDF pages tab.' : '';
+    $('opts').hidden = !items.length; $('base').disabled = $('apply').disabled = !items.length;
+    draw(); say(items.length ? 'Found ' + items.length + (items.length === 1 ? ' picture.' : ' pictures.') : '', 'ok');
+  } catch (e) {
+    if (me !== run) return;
+    say(e.message === 'old' ? 'This file has a password or is in the old .ppt, .doc or .xls format. Open it in Office, remove the password or save it as .pptx, .docx or .xlsx, then try again.'
+      : e.message === 'kind' || e.message === 'zip' ? 'This is not a PowerPoint, Word or Excel file that can be read. Use .pptx, .docx or .xlsx.'
+      : typeof DecompressionStream === 'undefined' ? 'This browser is too old for this tool. Update it, or use the latest Chrome or Edge.' : 'The file could not be read. It may be damaged. Open it in Office, save a new copy and try that.', 'err');
+  }
+}
+$('file').onchange = e => { open(e.target.files[0]); e.target.value = ''; };
+const dz = $('drop');
+dz.onclick = () => $('file').click();
+dz.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } };
+dz.ondragover = e => { e.preventDefault(); dz.classList.add('drag'); };
+dz.ondragleave = () => dz.classList.remove('drag');
+dz.ondrop = e => { e.preventDefault(); dz.classList.remove('drag'); open(e.dataTransfer.files[0]); };
+officeOpen = open;
+$('apply').onclick = () => { const b = clean($('base').value) || deck; $('base').value = b; autoNames(b); draw(); };
+$('base').onkeydown = e => { if (e.key === 'Enter') $('apply').click(); };
+$('tiny').onchange = draw;
+$('all').onchange = () => { const v = $('all').checked; items.forEach(i => i.on = v); draw(); };
+$('zip').onclick = async () => {
+  $('zip').disabled = true; say('Making the ZIP…');
+  try {
+    const used = new Set(), files = [];
+    for (const i of chosen()) {
+      const o = await output(i); let n = i.name + '.' + o.ext, k = 2;
+      while (used.has(n.toLowerCase())) n = i.name + '_' + k++ + '.' + o.ext;
+      used.add(n.toLowerCase()); files.push({name: n, data: new Uint8Array(await o.blob.arrayBuffer())});
+    }
+    await save((clean($('base').value) || deck) + '_images.zip', makeZip(files));
+  } catch (e) { say('The ZIP could not be made. Try downloading the images one by one.', 'err'); }
+  count();
+};
+})();
 </script>
 </body>
 </html>
